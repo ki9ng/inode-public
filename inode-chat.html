@@ -1,0 +1,1353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1c1c1e">
+<title>iNode</title>
+<!-- Radio tower SVG favicon -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231c1c1e'/%3E%3Cg fill='none' stroke='%2330d158' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='16' y1='28' x2='16' y2='10' stroke-width='2'/%3E%3Cline x1='16' y1='10' x2='10' y2='22' stroke-width='1.5'/%3E%3Cline x1='16' y1='10' x2='22' y2='22' stroke-width='1.5'/%3E%3Cpath d='M9 8 Q16 4 23 8' stroke-width='1.5'/%3E%3Cpath d='M6 5.5 Q16 0 26 5.5' stroke-width='1.5'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+/* ── Reset ───────────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  /* Dark iMessage palette */
+  --bg:           #000000;
+  --surface:      #1c1c1e;
+  --header-bg:    rgba(28,28,30,0.92);
+  --border:       rgba(255,255,255,0.1);
+  --blue:         #0a84ff;
+  --gray-bubble:  #2c2c2e;
+  --text:         #ffffff;
+  --text-on-gray: #ffffff;
+  --muted:        #8e8e93;
+  --green-dot:    #30d158;
+  --red-dot:      #ff453a;
+  --orange:       #ff9f0a;
+  --safe-top:     env(safe-area-inset-top, 0px);
+  --safe-bot:     env(safe-area-inset-bottom, 0px);
+
+  /* 8 speaker colors — dark-mode vivid */
+  --c0: #0a84ff;
+  --c1: #5e5ce6;
+  --c2: #ff375f;
+  --c3: #ff9f0a;
+  --c4: #30d158;
+  --c5: #5ac8fa;
+  --c6: #bf5af2;
+  --c7: #ff6961;
+}
+
+html, body {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── App shell ───────────────────────────────────────────────────────────── */
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  height: 100vh;
+  max-width: 700px;
+  margin: 0 auto;
+}
+
+/* ── Header ──────────────────────────────────────────────────────────────── */
+#header {
+  flex-shrink: 0;
+  padding-top: calc(14px + var(--safe-top));
+  padding-bottom: 12px;
+  padding-left: 16px;
+  padding-right: 16px;
+  background: var(--header-bg);
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  border-bottom: 0.5px solid var(--border);
+  text-align: center;
+  z-index: 10;
+}
+
+#header-title {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+  color: var(--text);
+}
+
+#header-sub {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+}
+
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green-dot);
+  margin-right: 5px;
+  vertical-align: middle;
+  position: relative;
+  top: -0.5px;
+  flex-shrink: 0;
+}
+.dot.offline { background: var(--red-dot); }
+
+#queue-badge {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 11px;
+  color: #000;
+  background: var(--orange);
+  border-radius: 10px;
+  padding: 1px 7px;
+  font-weight: 600;
+  vertical-align: middle;
+  position: relative;
+  top: -0.5px;
+}
+#queue-badge:empty { display: none; }
+
+/* ── Model selector ──────────────────────────────────────────────────────── */
+#model-select {
+  font-family: inherit;
+  font-size: 11px;
+  background: #2c2c2e;
+  color: #fff;
+  border: 1px solid #3a3a3c;
+  border-radius: 8px;
+  padding: 3px 8px;
+  margin-left: 10px;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  outline: none;
+}
+#model-select:focus { border-color: var(--blue); }
+
+
+
+#cpu-badge {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 11px;
+  color: #fff;
+  background: #3a3a3c;
+  border-radius: 10px;
+  padding: 1px 7px;
+  font-weight: 600;
+  vertical-align: middle;
+  position: relative;
+  top: -0.5px;
+  transition: background 0.6s;
+}
+#cpu-badge:empty { display: none; }
+#cpu-badge.warm  { background: var(--orange); color: #000; }
+#cpu-badge.hot   { background: var(--red-dot); color: #fff; }
+
+/* ── Chat scroll ─────────────────────────────────────────────────────────── */
+#chat {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding-bottom: 12px;
+}
+
+/* Custom scrollbar (webkit) */
+#chat::-webkit-scrollbar { width: 4px; }
+#chat::-webkit-scrollbar-track { background: transparent; }
+#chat::-webkit-scrollbar-thumb { background: #3a3a3c; border-radius: 2px; }
+
+/* ── Load older ──────────────────────────────────────────────────────────── */
+#load-older {
+  text-align: center;
+  padding: 14px 0 4px;
+}
+
+#load-older-btn {
+  background: none;
+  border: none;
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--blue);
+  cursor: pointer;
+  padding: 6px 14px;
+  -webkit-tap-highlight-color: transparent;
+}
+#load-older-btn:active { opacity: 0.5; }
+#load-older-btn:disabled { color: var(--muted); cursor: default; }
+
+#beginning {
+  font-size: 12px;
+  color: var(--muted);
+  display: none;
+  padding: 4px 0;
+}
+
+/* ── Date separator ──────────────────────────────────────────────────────── */
+.date-sep {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  padding: 16px 0 4px;
+  letter-spacing: 0.1px;
+}
+
+/* ── Message row ─────────────────────────────────────────────────────────── */
+.msg-row {
+  padding: 1px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.msg-row.first-in-group { margin-top: 10px; }
+
+.sender-name {
+  font-size: 12px;
+  color: var(--muted);
+  padding-left: 14px;
+  margin-bottom: 3px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  -webkit-tap-highlight-color: transparent;
+}
+.sender-name:hover .sender-label { text-decoration: underline; }
+
+.sender-edit-form {
+  display: none;
+  align-items: center;
+  gap: 6px;
+}
+.sender-edit-form.open { display: inline-flex; }
+
+/* ── Bubble ──────────────────────────────────────────────────────────────── */
+.bubble {
+  max-width: min(75vw, 460px);
+  padding: 9px 13px;
+  border-radius: 18px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #fff;
+  background: var(--blue);
+  word-break: break-word;
+  position: relative;
+}
+
+.bubble.unknown {
+  background: var(--gray-bubble);
+  color: var(--text-on-gray);
+}
+
+.bubble[data-color="0"] { background: var(--c0); }
+.bubble[data-color="1"] { background: var(--c1); }
+.bubble[data-color="2"] { background: var(--c2); }
+.bubble[data-color="3"] { background: var(--c3); color: #000; }
+.bubble[data-color="4"] { background: var(--c4); color: #000; }
+.bubble[data-color="5"] { background: var(--c5); color: #000; }
+.bubble[data-color="6"] { background: var(--c6); }
+.bubble[data-color="7"] { background: var(--c7); }
+
+/* Tail on first bubble in a group */
+.msg-row.first-in-group .bubble::before {
+  content: '';
+  position: absolute;
+  bottom: 4px;
+  left: -5px;
+  width: 12px;
+  height: 12px;
+  background: inherit;
+  clip-path: polygon(100% 0, 0 100%, 100% 100%);
+}
+
+.bubble.low-conf { opacity: 0.65; }
+
+/* MDC badge */
+.mdc-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  background: rgba(255,255,255,0.18);
+  color: rgba(255,255,255,0.9);
+  border-radius: 6px;
+  padding: 1px 6px;
+  margin-left: 6px;
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
+  letter-spacing: 0.3px;
+}
+.bubble.unknown .mdc-badge {
+  background: #a8c8ff;
+  color: #1a3a6e;
+}
+
+
+
+/* Playing state */
+.bubble.playing {
+  outline: 2px solid rgba(255,255,255,0.6);
+  outline-offset: 2px;
+}
+/* DOM-based play indicator — reliable on all platforms */
+.play-indicator {
+  display: none;
+  font-size: 11px;
+  margin-left: 6px;
+  vertical-align: middle;
+  opacity: 0.7;
+  pointer-events: none;
+}
+.bubble:hover .play-indicator { display: inline; opacity: 0.45; }
+.bubble.playing .play-indicator { display: inline !important; opacity: 1; }
+/* Queued — waiting in backlog, subtle dim with label text */
+/* FIX: pointer-events removed so queued bubbles remain clickable to play */
+.bubble.queued {
+  opacity: 0.45;
+  font-style: italic;
+  color: rgba(255,255,255,0.6);
+}
+
+
+
+/* ── Meta ────────────────────────────────────────────────────────────────── */
+.msg-meta {
+  font-size: 11px;
+  color: var(--muted);
+  padding-left: 14px;
+  margin-top: 3px;
+}
+
+/* ── Inline callsign edit form ───────────────────────────────────────────── */
+.callsign-input {
+  font-family: inherit;
+  font-size: 13px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid #3a3a3c;
+  border-radius: 10px;
+  padding: 3px 9px;
+  width: 110px;
+  text-transform: uppercase;
+  outline: none;
+  -webkit-appearance: none;
+}
+.callsign-input:focus { border-color: var(--blue); }
+.callsign-input::placeholder { color: var(--muted); }
+
+.save-btn {
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--blue);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0 2px;
+  -webkit-tap-highlight-color: transparent;
+}
+.save-btn:active { opacity: 0.5; }
+
+.cancel-btn {
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0 2px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ── Empty state ─────────────────────────────────────────────────────────── */
+#empty {
+  display: none;
+  text-align: center;
+  padding: 80px 24px 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+/* ── Transcribing state ──────────────────────────────────────────────────── */
+.bubble.transcribing {
+  opacity: 0.55;
+  font-style: italic;
+  color: rgba(255,255,255,0.7);
+}
+@keyframes blink {
+  0%, 100% { opacity: 0.2; }
+  50%       { opacity: 1; }
+}
+.transcribing-dot {
+  display: inline-block;
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-left: 6px;
+  vertical-align: middle;
+  position: relative; top: -1px;
+  animation: blink 1s infinite;
+}
+
+/* ── Bottom safe area ────────────────────────────────────────────────────── */
+#safe-bot { height: var(--safe-bot); flex-shrink: 0; }
+
+/* ── Node playback confirmation sheet ────────────────────────────────────── */
+#node-confirm {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  z-index: 999;
+  background: var(--surface);
+  border-top: 0.5px solid var(--border);
+  border-radius: 18px 18px 0 0;
+  padding: 16px 16px calc(16px + var(--safe-bot));
+  box-shadow: 0 -8px 30px rgba(0,0,0,0.5);
+  transform: translateY(100%);
+  transition: transform 0.25s ease;
+}
+#node-confirm.open { transform: translateY(0); }
+
+#node-confirm-title {
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+  margin-bottom: 12px;
+}
+#node-confirm-tx {
+  font-size: 14px;
+  color: var(--text);
+  text-align: center;
+  margin-bottom: 16px;
+  opacity: 0.8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.confirm-btn {
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  width: 100%;
+  padding: 14px;
+  border: none;
+  border-radius: 13px;
+  cursor: pointer;
+  margin-bottom: 8px;
+  -webkit-tap-highlight-color: transparent;
+}
+#confirm-play-btn  { background: var(--blue); color: #fff; }
+#confirm-cancel-btn { background: #2c2c2e; color: var(--text); font-weight: 400; }
+#node-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 998;
+  background: rgba(0,0,0,0.4);
+  display: none;
+}
+#node-confirm-overlay.open { display: block; }
+
+@media (max-width: 400px) {
+  .bubble { font-size: 14px; padding: 8px 11px; max-width: 83vw; }
+}
+
+/* ── Search ──────────────────────────────────────────────────────────────── */
+#search-bar {
+  flex-shrink: 0;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.22s ease, padding 0.22s ease;
+  background: var(--header-bg);
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  border-bottom: 0.5px solid var(--border);
+  padding: 0 16px;
+}
+#search-bar.open { max-height: 56px; padding: 8px 16px; }
+#search-input {
+  width: 100%;
+  font-family: inherit;
+  font-size: 15px;
+  background: #2c2c2e;
+  color: var(--text);
+  border: none;
+  border-radius: 10px;
+  padding: 7px 12px;
+  outline: none;
+  -webkit-appearance: none;
+}
+#search-input::placeholder { color: var(--muted); }
+#search-btn {
+  background: none; border: none; cursor: pointer;
+  color: var(--blue); font-size: 18px; line-height: 1;
+  padding: 0 0 0 10px;
+  -webkit-tap-highlight-color: transparent;
+  vertical-align: middle;
+}
+#pause-btn {
+  background: none; border: none; cursor: pointer;
+  color: var(--muted); font-size: 18px; line-height: 1;
+  padding: 0 0 0 8px;
+  -webkit-tap-highlight-color: transparent;
+  vertical-align: middle;
+  transition: color 0.2s;
+}
+#pause-btn.paused { color: var(--orange); }
+#search-banner {
+  flex-shrink: 0; display: none; text-align: center;
+  font-size: 12px; color: var(--muted);
+  padding: 5px 0 2px; background: var(--bg);
+}
+.msg-row.search-hidden { display: none; }
+.msg-row.search-match .bubble {
+  outline: 2px solid rgba(255,255,255,0.35);
+  outline-offset: 2px;
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="header">
+    <div id="header-title">iNode</div>
+    <div id="header-sub">
+      <span class="dot" id="dot"></span>
+      <span id="status-text">Connecting…</span>
+      <span id="queue-badge"></span>
+      <span id="cpu-badge"></span>
+      <select id="model-select" onchange="setModel(this.value)" title="Whisper model">
+        <option value="tiny.en">tiny.en</option>
+        <option value="base.en">base.en</option>
+        <option value="small">small</option>
+        <option value="medium.en">medium.en</option>
+      </select>
+      <button id="search-btn" onclick="toggleSearch()" title="Search">&#x1F50D;</button>
+      <button id="pause-btn" onclick="togglePause()" title="Pause/resume transcription">⏸</button>
+    </div>
+  </div>
+
+  <div id="search-bar"><input id="search-input" type="search" placeholder="Search transcripts, callsigns…" autocomplete="off" autocorrect="off" spellcheck="false"></div>
+  <div id="search-banner"></div>
+
+  <div id="chat">
+    <div id="load-older">
+      <button id="load-older-btn" onclick="loadOlder()">Load older messages</button>
+      <div id="beginning">Beginning of records</div>
+    </div>
+    <div id="messages"></div>
+    <div id="empty">No transmissions yet.</div>
+  </div>
+
+  <div id="safe-bot"></div>
+</div>
+
+<div id="node-confirm-overlay"></div>
+<div id="node-confirm">
+  <div id="node-confirm-title">📡 Play on node · all connected nodes will hear this</div>
+  <div id="node-confirm-tx"></div>
+  <button class="confirm-btn" id="confirm-play-btn">Play on Node</button>
+  <button class="confirm-btn" id="confirm-cancel-btn">Cancel</button>
+</div>
+
+<script>
+/* ── State ───────────────────────────────────────────────────────────────── */
+let newestId     = 0;
+let oldestId     = Infinity;
+let isAtBottom   = true;
+let pollTimer    = null;
+let loadingOlder = false;
+
+const chat    = document.getElementById('chat');
+const msgBox  = document.getElementById('messages');
+const emptyEl = document.getElementById('empty');
+
+/* ── Helpers ─────────────────────────────────────────────────────────────── */
+function speakerColor(speaker_id, callsign) {
+  if (callsign) {
+    let h = 5381;
+    for (let i = 0; i < callsign.length; i++) {
+      h = Math.imul((h << 5) + h, 1) + callsign.charCodeAt(i) | 0;
+    }
+    return Math.abs(h) % 8;
+  }
+  return speaker_id ? speaker_id % 8 : null;
+}
+
+function formatTime(ts) {
+  const utc = ts.endsWith('Z') ? ts : ts.replace(' ', 'T') + 'Z';
+  const d = new Date(utc);
+  if (isNaN(d)) return ts;
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function formatDateSep(ts) {
+  const d = new Date(ts.replace(' ', 'T'));
+  if (isNaN(d)) return '';
+  const now = new Date();
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (d.toDateString() === now.toDateString()) return 'Today';
+  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
+function displayName(u) {
+  if (u.callsign) return u.callsign;
+  if (u.status === 'transcribing' || u.status === 'processing') return 'SPEAKER_??';
+  if (u.speaker_id) return 'SPEAKER_??';  // unmatched — never show raw DB label
+  return '';
+}
+
+function isUnknown(u) {
+  return !u.callsign;
+}
+
+function scrolledNearBottom() {
+  return chat.scrollHeight - chat.scrollTop - chat.clientHeight < 80;
+}
+
+/* ── Attach play handlers ────────────────────────────────────────────────── */
+function attachPlayHandlers(bubble, gsmPath) {
+  bubble.style.cursor = 'pointer';
+  bubble.title = 'Tap to play · Hold to play on node';
+  const playInd = document.createElement('span');
+  playInd.className = 'play-indicator';
+  playInd.textContent = '▶';
+  bubble.appendChild(playInd);
+  let pressTimer = null;
+  let wasLongPress = false;
+  bubble.addEventListener('pointerdown', e => {
+    wasLongPress = false;
+    pressTimer = setTimeout(() => { wasLongPress = true; pressTimer = null; showNodeConfirm(gsmPath, bubble); }, 500);
+  });
+  bubble.addEventListener('pointerup',    () => { clearTimeout(pressTimer); pressTimer = null; });
+  bubble.addEventListener('pointerleave', () => { clearTimeout(pressTimer); pressTimer = null; });
+  bubble.addEventListener('contextmenu',  e => { e.preventDefault(); showNodeConfirm(gsmPath, bubble); });
+  bubble.addEventListener('click',        () => { if (!wasLongPress) playAudio(gsmPath, bubble); });
+}
+
+/* ── Build row ───────────────────────────────────────────────────────────── */
+function buildRow(u, showSender, showDate) {
+  const frag = document.createDocumentFragment();
+
+  if (showDate) {
+    const sep = document.createElement('div');
+    sep.className = 'date-sep';
+    sep.textContent = formatDateSep(u.timestamp);
+    frag.appendChild(sep);
+  }
+
+  const row = document.createElement('div');
+  row.className = 'msg-row' + (showSender ? ' first-in-group' : '');
+  row.dataset.id        = u.id;
+  row.dataset.speakerId = u.speaker_id || '';
+  row.dataset.gsmPath   = u.gsm_path || '';
+
+  if (showSender) {
+    const name = document.createElement('div');
+    name.className = 'sender-name';
+    name.dataset.speakerId = u.speaker_id || '';
+
+    const lbl = document.createElement('span');
+    lbl.className = 'sender-label';
+    lbl.textContent = displayName(u);
+    name.appendChild(lbl);
+
+    const form = document.createElement('span');
+    form.className = 'sender-edit-form';
+
+    const inp = document.createElement('input');
+    inp.className = 'callsign-input';
+    inp.type = 'text'; inp.maxLength = 10;
+    inp.placeholder = 'Callsign';
+    inp.autocomplete = 'off'; inp.autocorrect = 'off'; inp.spellcheck = false;
+    if (u.callsign) inp.value = u.callsign;
+
+    const save = document.createElement('button');
+    save.className = 'save-btn'; save.textContent = 'Save';
+    save.onclick = (e) => {
+      e.stopPropagation();
+      const sid  = +name.dataset.speakerId || 0;
+      const uid  = +name.closest('.msg-row').dataset.id;
+      saveLabel(sid, inp.value, uid);
+    };
+
+    const cancel = document.createElement('button');
+    cancel.className = 'cancel-btn'; cancel.textContent = 'Cancel';
+    cancel.onclick = (e) => { e.stopPropagation(); closeEditForm(name); };
+
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.stopPropagation();
+        const sid = +name.dataset.speakerId || 0;
+        const uid = +name.closest('.msg-row').dataset.id;
+        saveLabel(sid, inp.value, uid);
+      }
+      if (e.key === 'Escape') closeEditForm(name);
+    });
+
+    form.appendChild(inp); form.appendChild(save); form.appendChild(cancel);
+    name.appendChild(form);
+    name.addEventListener('click', () => openEditForm(name));
+
+    row.appendChild(name);
+  }
+
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble' + (isUnknown(u) ? ' unknown' : '');
+  if (u.confidence !== null && u.confidence < 0.6) bubble.classList.add('low-conf');
+  if (!isUnknown(u) && u.speaker_id) bubble.dataset.color = speakerColor(u.speaker_id, u.callsign);
+
+  if (u.status === 'processing') {
+    bubble.classList.add('transcribing');
+    bubble.textContent = 'Transcribing';
+    const dot = document.createElement('span');
+    dot.className = 'transcribing-dot';
+    bubble.appendChild(dot);
+  } else if (u.status === 'transcribing') {
+    bubble.classList.add('queued');
+    bubble.textContent = 'Transcription queued';
+  } else {
+    bubble.textContent = u.transcript || '(no transcript)';
+  }
+  if (u.mdc_id) {
+    const mdcNum = u.mdc_id.replace(/^[A-Z]/, '').split('-')[0];
+    const badge = document.createElement('span');
+    badge.className = 'mdc-badge';
+    const mIcon = document.createElement('img');
+    mIcon.src = '/static/mdc-icon.png';
+    mIcon.style.cssText = 'height:11px;width:auto;vertical-align:middle;margin-right:3px;position:relative;top:-1px;';
+    badge.appendChild(mIcon);
+    badge.appendChild(document.createTextNode(mdcNum));
+    bubble.appendChild(badge);
+  }
+  // FIX: attach play handlers for all statuses whenever gsm_path is present
+  if (u.gsm_path) {
+    attachPlayHandlers(bubble, u.gsm_path);
+  }
+  row.appendChild(bubble);
+
+  const meta = document.createElement('div');
+  meta.className = 'msg-meta';
+  let metaText = formatTime(u.timestamp);
+  if (u.confidence !== null && u.confidence < 0.75) {
+    metaText += ` · ${Math.round(u.confidence * 100)}% conf`;
+  }
+  meta.textContent = metaText;
+  row.appendChild(meta);
+
+  frag.appendChild(row);
+  return frag;
+}
+
+function openEditForm(nameEl) {
+  const form = nameEl.querySelector('.sender-edit-form');
+  const lbl  = nameEl.querySelector('.sender-label');
+  if (!form) return;
+  form.classList.add('open');
+  lbl.style.display = 'none';
+  const inp = form.querySelector('.callsign-input');
+  inp.focus(); inp.select();
+}
+
+function closeEditForm(nameEl) {
+  const form = nameEl.querySelector('.sender-edit-form');
+  const lbl  = nameEl.querySelector('.sender-label');
+  if (!form) return;
+  form.classList.remove('open');
+  lbl.style.display = '';
+}
+
+/* ── Retroactive label ───────────────────────────────────────────────────── */
+function applyLabel(speakerId, callsign, survivorId) {
+  const finalId = survivorId != null ? survivorId : speakerId;
+  const color   = speakerColor(finalId, callsign);
+
+  document.querySelectorAll(`[data-speaker-id="${speakerId}"]`).forEach(el => {
+    el.dataset.speakerId = finalId;
+    if (el.classList.contains('sender-name')) { const l = el.querySelector('.sender-label'); if (l) l.textContent = callsign; }
+  });
+
+  document.querySelectorAll(`.msg-row[data-speaker-id="${finalId}"] .bubble`).forEach(el => {
+    el.classList.remove('unknown');
+    el.dataset.color = color;
+  });
+
+  document.querySelectorAll(`.sender-name[data-speaker-id="${finalId}"]`).forEach(el => {
+    const lbl = el.querySelector('.sender-label');
+    const inp = el.querySelector('.callsign-input');
+    if (lbl) lbl.textContent = callsign;
+    if (inp) inp.value = callsign;
+    closeEditForm(el);
+  });
+}
+
+async function saveLabel(speakerId, raw, utteranceId) {
+  const callsign = raw.trim().toUpperCase();
+  if (!callsign) return;
+  const url = speakerId
+    ? `/api/speakers/${speakerId}/label`
+    : `/api/utterances/${utteranceId}/label`;
+  if (!speakerId && !utteranceId) return;
+  try {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ callsign }),
+    });
+    if (r.ok) {
+      const data       = await r.json();
+      const survivorId = data.speaker ? data.speaker.id : speakerId;
+      const mergedFrom = data.merged_from || [];
+      // If this was a null-speaker utterance, stamp the new speaker_id onto
+      // the row and name element so applyLabel can find them by data-speaker-id
+      if (!speakerId && utteranceId && survivorId) {
+        const row = document.querySelector(`.msg-row[data-id="${utteranceId}"]`);
+        if (row) {
+          row.dataset.speakerId = survivorId;
+          const nameEl = row.querySelector('.sender-name');
+          if (nameEl) nameEl.dataset.speakerId = survivorId;
+        }
+      }
+      mergedFrom.forEach(oldId => applyLabel(oldId, callsign, survivorId));
+      applyLabel(speakerId || survivorId, callsign, survivorId);
+    }
+  } catch(e) { console.error('Label save failed', e); }
+}
+
+/* ── Append (new messages) ───────────────────────────────────────────────── */
+function updateTranscribingRow(u) {
+  const existingRow = msgBox.querySelector(`.msg-row[data-id="${u.id}"]`);
+  if (!existingRow) return false;
+
+  if (u.speaker_id) existingRow.dataset.speakerId = u.speaker_id;
+
+  const existingName = existingRow.querySelector('.sender-name');
+  if (existingName && u.speaker_id) {
+    existingName.dataset.speakerId = u.speaker_id;
+    const lbl = existingName.querySelector('.sender-label');
+    if (lbl) lbl.textContent = u.callsign ? u.callsign : 'SPEAKER_??';
+    if (!existingName.querySelector('.sender-edit-form')) {
+      const form = document.createElement('span');
+      form.className = 'sender-edit-form';
+      const inp = document.createElement('input');
+      inp.className = 'callsign-input';
+      inp.type = 'text'; inp.maxLength = 10;
+      inp.placeholder = 'Callsign';
+      inp.autocomplete = 'off'; inp.autocorrect = 'off'; inp.spellcheck = false;
+      if (u.callsign) inp.value = u.callsign;
+      const save = document.createElement('button');
+      save.className = 'save-btn'; save.textContent = 'Save';
+      save.onclick = (e) => { e.stopPropagation(); const sid2 = +existingName.dataset.speakerId || 0; const uid2 = +existingRow.dataset.id; saveLabel(sid2, inp.value, uid2); };
+      const cancel = document.createElement('button');
+      cancel.className = 'cancel-btn'; cancel.textContent = 'Cancel';
+      cancel.onclick = (e) => { e.stopPropagation(); closeEditForm(existingName); };
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.stopPropagation(); const sid2 = +existingName.dataset.speakerId || 0; const uid2 = +existingRow.dataset.id; saveLabel(sid2, inp.value, uid2); }
+        if (e.key === 'Escape') closeEditForm(existingName);
+      });
+      form.appendChild(inp); form.appendChild(save); form.appendChild(cancel);
+      existingName.appendChild(form);
+      existingName.addEventListener('click', () => openEditForm(existingName));
+    }
+  }
+
+  const bubble = existingRow.querySelector('.bubble');
+  if (bubble) {
+    if (u.status === 'processing' && bubble.classList.contains('queued')) {
+      bubble.classList.remove('queued');
+      bubble.classList.add('transcribing');
+      bubble.style.pointerEvents = '';
+      bubble.textContent = 'Transcribing';
+      const dot = document.createElement('span');
+      dot.className = 'transcribing-dot';
+      bubble.appendChild(dot);
+      return true;
+    }
+    if (u.status !== 'done') return true;
+    bubble.classList.remove('transcribing', 'queued');
+    bubble.style.pointerEvents = '';
+    const dot = bubble.querySelector('.transcribing-dot');
+    if (dot) dot.remove();
+    bubble.textContent = u.transcript || '(no transcript)';
+    if (u.confidence !== null && u.confidence < 0.6) bubble.classList.add('low-conf');
+    if (u.mdc_id) {
+      const mdcNum = u.mdc_id.replace(/^[A-Z]/, '').split('-')[0];
+      const badge  = document.createElement('span');
+      badge.className = 'mdc-badge';
+      const mIcon = document.createElement('img');
+      mIcon.src = '/static/mdc-icon.png';
+      mIcon.style.cssText = 'height:11px;width:auto;vertical-align:middle;margin-right:3px;position:relative;top:-1px;';
+      badge.appendChild(mIcon);
+      badge.appendChild(document.createTextNode(mdcNum));
+      bubble.appendChild(badge);
+    }
+    if (u.speaker_id) {
+      bubble.classList.remove('unknown');
+      if (u.callsign) bubble.dataset.color = speakerColor(u.speaker_id, u.callsign);
+    }
+    if (u.gsm_path) {
+      attachPlayHandlers(bubble, u.gsm_path);
+    }
+  }
+
+  const meta = existingRow.querySelector('.msg-meta');
+  if (meta) {
+    let metaText = formatTime(u.timestamp);
+    if (u.confidence !== null && u.confidence < 0.75) {
+      metaText += ` · ${Math.round(u.confidence * 100)}% conf`;
+    }
+    meta.textContent = metaText;
+  }
+
+  return true;
+}
+
+function appendUtterances(utterances) {
+  if (!utterances.length) return;
+
+  const rows = msgBox.querySelectorAll('.msg-row');
+  let prevSpeakerId = rows.length ? rows[rows.length - 1].dataset.speakerId : null;
+  const existingSeps = msgBox.querySelectorAll('.date-sep');
+  let prevDateStr = existingSeps.length ? existingSeps[existingSeps.length - 1].textContent : '';
+
+  utterances.forEach(u => {
+    if (u.status === 'done' && updateTranscribingRow(u)) {
+      if (u.id > newestId) newestId = u.id;
+      return;
+    }
+
+    const showSender = !u.speaker_id || String(u.speaker_id) !== String(prevSpeakerId || '');
+    const thisDate   = u.timestamp ? formatDateSep(u.timestamp) : '';
+    const showDate   = thisDate !== prevDateStr;
+
+    msgBox.appendChild(buildRow(u, showSender, showDate));
+
+    prevSpeakerId = String(u.speaker_id || '');
+    prevDateStr   = thisDate;
+    if (u.id > newestId) newestId = u.id;
+    if (u.id < oldestId) oldestId = u.id;
+  });
+
+  emptyEl.style.display = 'none';
+}
+
+/* ── Prepend (older messages) ────────────────────────────────────────────── */
+function prependUtterances(utterances) {
+  if (!utterances.length) return;
+  const prevHeight = chat.scrollHeight;
+  const prevTop    = chat.scrollTop;
+
+  let nextSpeakerId = null;
+  let nextDateStr   = null;
+
+  const firstRow = msgBox.querySelector('.msg-row');
+  if (firstRow) {
+    nextSpeakerId = firstRow.dataset.speakerId;
+    const firstSep = msgBox.querySelector('.date-sep');
+    nextDateStr = firstSep ? firstSep.textContent : '';
+  }
+
+  for (let i = utterances.length - 1; i >= 0; i--) {
+    const u = utterances[i];
+    const thisDate   = u.timestamp ? formatDateSep(u.timestamp) : '';
+    const showSender = !u.speaker_id || String(u.speaker_id) !== String(nextSpeakerId || '');
+    const showDate   = thisDate !== nextDateStr;
+    msgBox.insertBefore(buildRow(u, showSender, showDate), msgBox.firstChild);
+    nextSpeakerId = String(u.speaker_id || '');
+    nextDateStr   = thisDate;
+    if (u.id < oldestId) oldestId = u.id;
+  }
+
+  chat.scrollTop = prevTop + (chat.scrollHeight - prevHeight);
+}
+
+/* ── Audio playback ──────────────────────────────────────────────────────── */
+let currentAudio = null;
+let currentBubble = null;
+
+function playAudio(gsmPath, bubbleEl) {
+  const filename = gsmPath.split('/').pop();
+  const url = '/api/audio/' + filename;
+
+  if (currentBubble === bubbleEl && currentAudio && !currentAudio.paused) {
+    currentAudio.pause();
+    currentAudio = null;
+    bubbleEl.classList.remove('playing');
+    currentBubble = null;
+    return;
+  }
+
+  if (currentAudio) {
+    currentAudio.pause();
+    if (currentBubble) currentBubble.classList.remove('playing');
+  }
+
+  const audio = new Audio(url);
+  currentAudio  = audio;
+  currentBubble = bubbleEl;
+  bubbleEl.classList.add('playing');
+
+  audio.play().catch(e => {
+    console.error('Audio play failed', e);
+    bubbleEl.classList.remove('playing');
+  });
+
+  audio.addEventListener('ended', () => {
+    bubbleEl.classList.remove('playing');
+    currentAudio  = null;
+    currentBubble = null;
+  });
+
+  audio.addEventListener('error', () => {
+    bubbleEl.classList.remove('playing');
+    currentAudio  = null;
+    currentBubble = null;
+  });
+}
+
+/* ── Initial load ────────────────────────────────────────────────────────── */
+async function initialLoad() {
+  try {
+    const r    = await fetch('/api/utterances');
+    const data = await r.json();
+    appendUtterances(data);
+    if (!data.length) emptyEl.style.display = 'block';
+    chat.scrollTop = chat.scrollHeight;
+    setStatus(true);
+    startPoll();
+  } catch(e) {
+    setStatus(false);
+    setTimeout(initialLoad, 5000);
+  }
+}
+
+/* ── Load older ──────────────────────────────────────────────────────────── */
+async function loadOlder() {
+  if (loadingOlder) return;
+  loadingOlder = true;
+  const btn = document.getElementById('load-older-btn');
+  btn.disabled = true;
+  btn.textContent = 'Loading…';
+
+  try {
+    const r    = await fetch(`/api/utterances?before=${oldestId}`);
+    const data = await r.json();
+    if (!data.length) {
+      document.getElementById('beginning').style.display = 'block';
+      btn.style.display = 'none';
+    } else {
+      prependUtterances(data);
+      btn.disabled = false;
+      btn.textContent = 'Load older messages';
+    }
+  } catch(e) {
+    btn.disabled = false;
+    btn.textContent = 'Load older messages';
+  }
+
+  loadingOlder = false;
+}
+
+/* ── Scroll listener ─────────────────────────────────────────────────────── */
+chat.addEventListener('scroll', () => {
+  isAtBottom = scrolledNearBottom();
+  if (chat.scrollTop < 80) loadOlder();
+});
+
+/* ── Poll ────────────────────────────────────────────────────────────────── */
+async function poll() {
+  try {
+    const r    = await fetch(`/api/utterances?after=${newestId}`);
+    const data = await r.json();
+    if (data.length) {
+      const wasAtBottom = isAtBottom;
+      appendUtterances(data);
+      if (wasAtBottom) chat.scrollTo({ top: chat.scrollHeight, behavior: 'smooth' });
+    }
+    setStatus(true);
+  } catch(e) { setStatus(false); }
+}
+
+async function pollQueue() {
+  try {
+    const r    = await fetch('/api/queue');
+    const data = await r.json();
+    const badge = document.getElementById('queue-badge');
+    badge.textContent = data.queued > 0 ? `${data.queued} queued` : '';
+  } catch(e) { /* silent */ }
+}
+
+async function pollStats() {
+  try {
+    const r    = await fetch('/api/stats');
+    const data = await r.json();
+    const badge = document.getElementById('cpu-badge');
+    const pct   = data.cpu_pct;
+    badge.textContent = `CPU ${pct}%`;
+    badge.className = pct >= 80 ? 'hot' : pct >= 50 ? 'warm' : '';
+  } catch(e) { /* silent */ }
+}
+
+async function pollTranscribing() {
+  try {
+    const r    = await fetch('/api/utterances/transcribing');
+    const data = await r.json();
+    data.forEach(u => {
+      if (!msgBox.querySelector(`.msg-row[data-id="${u.id}"]`)) {
+        const allRows = [...msgBox.querySelectorAll('.msg-row')];
+        const after = allRows.find(el => parseInt(el.dataset.id) > u.id);
+        const frag = buildRow(u, true, false);
+        if (after) {
+          msgBox.insertBefore(frag, after);
+        } else {
+          const wasAtBottom = isAtBottom;
+          msgBox.appendChild(frag);
+          if (wasAtBottom) chat.scrollTo({ top: chat.scrollHeight, behavior: 'smooth' });
+        }
+        if (u.id > newestId) newestId = u.id;
+        if (u.id < oldestId) oldestId = u.id;
+        emptyEl.style.display = 'none';
+      }
+    });
+
+    const activeBubbles = [...msgBox.querySelectorAll('.bubble.transcribing, .bubble.queued')];
+    if (activeBubbles.length) {
+      const ids = activeBubbles.map(b => b.closest('.msg-row').dataset.id).filter(Boolean).join(',');
+      const r2   = await fetch(`/api/utterances/batch?ids=${ids}`);
+      const updates = await r2.json();
+      updates.forEach(u => updateTranscribingRow(u));
+    }
+  } catch(e) { /* silent */ }
+}
+
+function startPoll() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(() => { poll(); pollQueue(); pollStats(); pollTranscribing(); pollPause(); }, 5000);
+  pollQueue();
+  pollStats();
+  pollTranscribing();
+  pollPause();
+}
+
+/* ── Inference pause ─────────────────────────────────────────────────────── */
+let inferPaused = false;
+
+async function pollPause() {
+  try {
+    const r    = await fetch('/api/pause');
+    const data = await r.json();
+    inferPaused = data.paused;
+    const btn = document.getElementById('pause-btn');
+    btn.textContent = inferPaused ? '▶' : '⏸';
+    btn.title       = inferPaused ? 'Resume transcription' : 'Pause transcription';
+    btn.classList.toggle('paused', inferPaused);
+  } catch(e) { /* silent */ }
+}
+
+async function togglePause() {
+  try {
+    const r    = await fetch('/api/pause', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ paused: !inferPaused }),
+    });
+    const data = await r.json();
+    inferPaused = data.paused;
+    const btn = document.getElementById('pause-btn');
+    btn.textContent = inferPaused ? '▶' : '⏸';
+    btn.title       = inferPaused ? 'Resume transcription' : 'Pause transcription';
+    btn.classList.toggle('paused', inferPaused);
+  } catch(e) { console.error('Pause toggle failed', e); }
+}
+
+/* ── Node playback confirmation ───────────────────────────────────────────── */
+let pendingNodeGsmPath   = null;
+let pendingNodeBubble    = null;
+const nodeConfirm        = document.getElementById('node-confirm');
+const nodeConfirmOverlay = document.getElementById('node-confirm-overlay');
+
+function showNodeConfirm(gsmPath, bubble) {
+  pendingNodeGsmPath = gsmPath;
+  pendingNodeBubble  = bubble;
+  const ts = gsmPath.split('/').pop().replace('.gsm', '');
+  const d  = ts.length === 14
+    ? `${ts.slice(0,4)}-${ts.slice(4,6)}-${ts.slice(6,8)} ${ts.slice(8,10)}:${ts.slice(10,12)}:${ts.slice(12,14)} UTC`
+    : ts;
+  document.getElementById('node-confirm-tx').textContent = d;
+  nodeConfirmOverlay.classList.add('open');
+  nodeConfirm.classList.add('open');
+}
+
+function hideNodeConfirm() {
+  nodeConfirm.classList.remove('open');
+  nodeConfirmOverlay.classList.remove('open');
+  pendingNodeGsmPath = null;
+  pendingNodeBubble  = null;
+}
+
+document.getElementById('confirm-play-btn').onclick = async () => {
+  const gsmPath = pendingNodeGsmPath;
+  const bubble  = pendingNodeBubble;
+  hideNodeConfirm();
+  if (!gsmPath) return;
+  const filename = gsmPath.split('/').pop();
+  if (bubble) bubble.classList.add('playing');
+  try {
+    const r = await fetch('/api/playback/' + filename, { method: 'POST' });
+    if (!r.ok) throw new Error('server error');
+  } catch(e) {
+    alert('Node playback failed: ' + e.message);
+  } finally {
+    if (bubble) bubble.classList.remove('playing');
+  }
+};
+
+document.getElementById('confirm-cancel-btn').onclick = hideNodeConfirm;
+nodeConfirmOverlay.addEventListener('click', hideNodeConfirm);
+
+/* ── Status ──────────────────────────────────────────────────────────────── */
+function setStatus(online) {
+  document.getElementById('dot').className = 'dot' + (online ? '' : ' offline');
+  document.getElementById('status-text').textContent = online ? 'Live · Node 604010' : 'Reconnecting…';
+}
+
+/* ── Model selector ──────────────────────────────────────────────────────── */
+async function loadModelSetting() {
+  try {
+    const r    = await fetch('/api/settings');
+    const data = await r.json();
+    if (data.whisper_model) {
+      const sel = document.getElementById('model-select');
+      sel.value = data.whisper_model;
+    }
+  } catch(e) { /* silent */ }
+}
+
+async function setModel(value) {
+  try {
+    await fetch('/api/settings/whisper_model', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ value })
+    });
+  } catch(e) { console.error('Model set failed', e); }
+}
+
+/* ── Search ──────────────────────────────────────────────────────────────── */
+let searchOpen   = false;
+let searchTimer  = null;
+let searchActive = false;
+
+function toggleSearch() {
+  searchOpen = !searchOpen;
+  const bar   = document.getElementById('search-bar');
+  const input = document.getElementById('search-input');
+  if (searchOpen) {
+    bar.classList.add('open');
+    setTimeout(() => { input.focus(); input.select(); }, 230);
+  } else {
+    bar.classList.remove('open');
+    clearSearch();
+    input.value = '';
+  }
+}
+
+function clearSearch() {
+  searchActive = false;
+  document.querySelectorAll('.msg-row').forEach(r => r.classList.remove('search-hidden','search-match'));
+  document.querySelectorAll('.date-sep').forEach(s => s.style.display = '');
+  const banner = document.getElementById('search-banner');
+  banner.style.display = 'none';
+  banner.textContent = '';
+}
+
+async function runSearch(query) {
+  const q = query.trim();
+  if (!q) { clearSearch(); return; }
+  searchActive = true;
+
+  document.querySelectorAll('.msg-row').forEach(row => {
+    const bubble = row.querySelector('.bubble');
+    const name   = row.querySelector('.sender-label');
+    const text   = ((bubble ? bubble.textContent : '') + ' ' + (name ? name.textContent : '')).toLowerCase();
+    if (text.includes(q.toLowerCase())) {
+      row.classList.remove('search-hidden');
+      row.classList.add('search-match');
+    } else {
+      row.classList.add('search-hidden');
+      row.classList.remove('search-match');
+    }
+  });
+  document.querySelectorAll('.date-sep').forEach(s => s.style.display = 'none');
+
+  try {
+    const r    = await fetch('/api/search?q=' + encodeURIComponent(q) + '&speaker=' + encodeURIComponent(q) + '&limit=50');
+    const data = await r.json();
+    if (!data.results) return;
+
+    let newRows = 0;
+    data.results.forEach(u => {
+      if (!msgBox.querySelector(`.msg-row[data-id="${u.id}"]`)) {
+        msgBox.appendChild(buildRow(u, true, false));
+        newRows++;
+      }
+    });
+
+    if (newRows > 0) {
+      document.querySelectorAll('.msg-row').forEach(row => {
+        const bubble = row.querySelector('.bubble');
+        const name   = row.querySelector('.sender-label');
+        const text   = ((bubble ? bubble.textContent : '') + ' ' + (name ? name.textContent : '')).toLowerCase();
+        if (text.includes(q.toLowerCase())) {
+          row.classList.remove('search-hidden');
+          row.classList.add('search-match');
+        } else {
+          row.classList.add('search-hidden');
+          row.classList.remove('search-match');
+        }
+      });
+    }
+
+    const total = document.querySelectorAll('.msg-row.search-match').length;
+    const banner = document.getElementById('search-banner');
+    banner.style.display = 'block';
+    banner.textContent = total === 0 ? 'No results' : `${total} result${total === 1 ? '' : 's'}`;
+  } catch(e) {
+    const total = document.querySelectorAll('.msg-row.search-match').length;
+    const banner = document.getElementById('search-banner');
+    banner.style.display = 'block';
+    banner.textContent = total === 0 ? 'No results' : `${total} result${total === 1 ? '' : 's'} (local only)`;
+  }
+}
+
+document.getElementById('search-input').addEventListener('input', e => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => runSearch(e.target.value), 300);
+});
+
+document.getElementById('search-input').addEventListener('keydown', e => {
+  if (e.key === 'Escape') toggleSearch();
+});
+
+initialLoad();
+loadModelSetting();
+</script>
+</body>
+</html>

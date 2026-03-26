@@ -1,0 +1,33 @@
+# Secrets and local config — never commit
+inode.conf
+*.conf
+!inode.conf.example
+
+# Database
+*.db
+*.db-shm
+*.db-wal
+*.db.pre-*
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+allstar-env/
+tf-env/
+*.egg-info/
+dist/
+build/
+
+# Backups
+*.bak
+*.orig
+
+# Audio / inference artifacts
+allstar-audio/
+allstar-logs/
+allstar-transcripts/
+
+# OS
+.DS_Store
+Thumbs.db

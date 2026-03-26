@@ -1,0 +1,63 @@
+# iNode Configuration
+# Copy to /etc/inode/inode.conf or ~/.config/inode/inode.conf
+# Install script will populate these values during setup.
+# Lines beginning with # are comments.
+
+# ── Processing server ────────────────────────────────────────────────────────
+# User account running iNode services
+INODE_USER=
+
+# Absolute path to the Python virtual environment
+VENV_PATH=
+
+# Absolute path to iNode application files
+APP_DIR=
+
+# ── Database ─────────────────────────────────────────────────────────────────
+DB_PATH=
+
+# ── AllStar / Asterisk ───────────────────────────────────────────────────────
+# IP address of the AllStar Pi on your LAN
+ASL_HOST=
+
+# SSH username on the AllStar Pi
+ASL_USER=
+
+# Primary AllStar node number
+ASL_NODE=
+
+# Path to the archived GSM audio directory (on this machine, via NFS or local)
+GSM_DIR=
+
+# ── Inference ────────────────────────────────────────────────────────────────
+# HuggingFace token for pyannote model download (https://huggingface.co/settings/tokens)
+HF_TOKEN=
+
+# Default Whisper model: tiny.en | small | medium.en
+WHISPER_MODEL=medium.en
+
+# Path to compiled mdc_decoder binary
+MDC_DECODER=/usr/local/bin/mdc_decoder
+
+# Speaker similarity thresholds (cosine)
+THRESHOLD_KNOWN=0.70
+THRESHOLD_UNKNOWN=0.85
+
+# Max confirmed embeddings stored per speaker for multi-vector matching
+MAX_CONFIRMED=10
+
+# ── Oracle ARM inference server (optional) ────────────────────────────────────
+# Leave ORACLE_HOST blank to run inference locally only.
+ORACLE_HOST=
+
+# SSH private key for Oracle access
+ORACLE_KEY=
+
+# ── Web interface ─────────────────────────────────────────────────────────────
+FLASK_PORT=5000
+
+# Pause flag path — create this file to pause inference
+PAUSE_FLAG=
+
+# Static assets directory (mdc-icon.png etc.)
+STATIC_DIR=
