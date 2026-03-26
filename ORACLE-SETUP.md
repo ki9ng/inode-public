@@ -77,6 +77,14 @@ All commands run over SSH using `ssh -i "$ORACLE_KEY" "$ORACLE_HOST"`.
    ~/tf-env/bin/pip install --quiet openai-whisper pyannote.audio numpy
    ```
    Note: This takes several minutes. Print progress messages.
+   
+   > **ARM note:** On aarch64 (Oracle Free Tier ARM), pip may attempt to build PyTorch
+   > from source if no wheel is available, which will fail or take hours. Install
+   > `torch` explicitly from the ARM wheel before the rest:
+   > ```bash
+   > ~/tf-env/bin/pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+   > ~/tf-env/bin/pip install --quiet openai-whisper pyannote.audio numpy
+   > ```
 
 8. Initialise SQLite DB at `~/allstar.db` (same schema as OptiPlex):
    ```sql
@@ -106,7 +114,12 @@ All commands run over SSH using `ssh -i "$ORACLE_KEY" "$ORACLE_HOST"`.
    scp -i "$ORACLE_KEY" "$SCRIPT_DIR/inode_config.py" "$ORACLE_HOST:~/inode_config.py"
    ```
 
-10. Write a minimal `inode.conf` on Oracle at `~/.config/inode/inode.conf`:
+10. Create config directory and write a minimal `inode.conf` on Oracle at `~/.config/inode/inode.conf`:
+    ```bash
+    # Create the directory first — it will not exist on a fresh instance
+    ssh -i "$ORACLE_KEY" "$ORACLE_HOST" "mkdir -p ~/.config/inode"
+    ```
+    Then write `~/.config/inode/inode.conf`:
     ```ini
     HF_TOKEN=<from local inode.conf>
     DB_PATH=/home/ubuntu/allstar.db
@@ -132,11 +145,23 @@ All commands run over SSH using `ssh -i "$ORACLE_KEY" "$ORACLE_HOST"`.
     ```bash
     ~/tf-env/bin/python3 -c "
     from pyannote.audio import Model
-    Model.from_pretrained('pyannote/wespeaker-voxceleb-resnet34-LM', use_auth_token='<HF_TOKEN>')
-    print('Model ready.')
+    Model.from_pretrained('pyannote/wespeaker-voxceleb-resnet34-LM', token='<HF_TOKEN>')
+    print('PyAnnote model ready.')
     "
     ```
-    Print a clear message that this will take several minutes.
+    Note: Use `token=` (not the deprecated `use_auth_token=`). Print a clear message that
+    this will take several minutes.
+
+12b. Pre-download the Whisper model:
+    ```bash
+    ~/tf-env/bin/python3 -c "
+    import whisper
+    whisper.load_model('medium.en')
+    print('Whisper model ready.')
+    "
+    ```
+    This prevents a cold model download stalling the first real inference call.
+    Print a message that this may take a few minutes.
 
 ### Phase 3 — Verify
 
@@ -174,7 +199,7 @@ All commands run over SSH using `ssh -i "$ORACLE_KEY" "$ORACLE_HOST"`.
 
 - Use the same colour helper functions as `install.sh`:
   ```bash
-  RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
+  RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33d'; CYAN='\033[0;36m'; NC='\033[0m'
   info()    { echo -e "${CYAN}[Oracle]${NC} $*"; }
   success() { echo -e "${GREEN}[  OK  ]${NC} $*"; }
   warn()    { echo -e "${YELLOW}[ WARN ]${NC} $*"; }
@@ -218,3 +243,41 @@ ssh -i ~/.ssh/oracle_arm ubuntu@<oracle> \
 ssh -i ~/.ssh/oracle_arm ubuntu@<oracle> \
   "sqlite3 ~/allstar.db 'SELECT transcript FROM utterances ORDER BY id DESC LIMIT 1;'"
 ```
+
+---
+
+## Known Limitations
+
+These are architectural constraints that oracle-setup.sh cannot fix — they exist in the
+runtime design and should be addressed in future iterations.
+
+**Sequential inference only.**
+`allstar-infer.sh` orchestrates one Oracle inference call at a time (synchronous SSH block).
+With `medium.en` on ARM, each call can take 60–120 seconds. Rapid back-to-back transmissions
+will queue up on the OptiPlex. A parallel worker pool or async dispatch would be needed to
+handle bursts without growing lag.
+
+**`inode-oracle-pull.py` has no automated caller.**
+This script pulls embeddings from Oracle back to the OptiPlex DB and is useful for backfill
+or recovery, but nothing invokes it automatically. If you want periodic sync, add a systemd
+timer or cron entry:
+```bash
+# Example: run every 15 minutes
+*/15 * * * * /home/ki9ng/allstar-env/bin/python3 /home/ki9ng/inode-oracle-pull.py >> /var/log/inode-oracle-pull.log 2>&1
+```
+
+**`allstar-infer.service` has no WireGuard dependency.**
+If Oracle is accessed over a WireGuard tunnel and the tunnel is down at boot, the service
+will start, SCP will fail silently, and inference will fall back to local without any alert.
+Add a WireGuard ordering dependency to the service unit:
+```ini
+[Unit]
+After=network.target wg-quick@wg0.service
+```
+Replace `wg0` with your actual WireGuard interface name.
+
+**Local fallback uses the configured `WHISPER_MODEL`.**
+When Oracle inference fails and the fallback runs `inode-infer.py` locally, it loads whatever
+`WHISPER_MODEL` is set to in `inode.conf`. If that is `medium.en` and the OptiPlex is
+CPU-only, the fallback will be very slow. Consider setting `WHISPER_MODEL=tiny.en` locally
+and overriding to `medium.en` only in Oracle's `~/.config/inode/inode.conf`.
