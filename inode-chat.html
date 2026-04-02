@@ -318,7 +318,6 @@ html, body {
 .bubble:hover .play-indicator { display: inline; opacity: 0.45; }
 .bubble.playing .play-indicator { display: inline !important; opacity: 1; }
 /* Queued — waiting in backlog, subtle dim with label text */
-/* FIX: pointer-events removed so queued bubbles remain clickable to play */
 .bubble.queued {
   opacity: 0.45;
   font-style: italic;
@@ -623,7 +622,25 @@ function scrolledNearBottom() {
 }
 
 /* ── Attach play handlers ────────────────────────────────────────────────── */
+// FIX: idempotency guard via data-play-attached prevents double-listener bug.
+// When updateTranscribingRow overwrites textContent (clearing child nodes) and
+// then calls attachPlayHandlers again on transition to done, the click listener
+// that survived on the bubble element would fire twice per tap — starting then
+// immediately stopping playback. The guard ensures listeners are wired once only;
+// subsequent calls just restore the play indicator span if it was wiped.
 function attachPlayHandlers(bubble, gsmPath) {
+  if (bubble.dataset.playAttached) {
+    // Listeners already wired — just ensure the play indicator span is present
+    // (it gets wiped whenever we do bubble.textContent = '...' to update state).
+    if (!bubble.querySelector('.play-indicator')) {
+      const playInd = document.createElement('span');
+      playInd.className = 'play-indicator';
+      playInd.textContent = '▶';
+      bubble.appendChild(playInd);
+    }
+    return;
+  }
+  bubble.dataset.playAttached = '1';
   bubble.style.cursor = 'pointer';
   bubble.title = 'Tap to play · Hold to play on node';
   const playInd = document.createElement('span');
@@ -737,7 +754,8 @@ function buildRow(u, showSender, showDate) {
     badge.appendChild(document.createTextNode(mdcNum));
     bubble.appendChild(badge);
   }
-  // FIX: attach play handlers for all statuses whenever gsm_path is present
+  // Attach play handlers for all statuses whenever gsm_path is present.
+  // attachPlayHandlers is idempotent — safe to call multiple times.
   if (u.gsm_path) {
     attachPlayHandlers(bubble, u.gsm_path);
   }
@@ -831,7 +849,7 @@ async function saveLabel(speakerId, raw, utteranceId) {
   } catch(e) { console.error('Label save failed', e); }
 }
 
-/* ── Append (new messages) ───────────────────────────────────────────────── */
+/* ── Update in-flight transcribing/queued row ───────────────────────────── */
 function updateTranscribingRow(u) {
   const existingRow = msgBox.querySelector(`.msg-row[data-id="${u.id}"]`);
   if (!existingRow) return false;
@@ -871,6 +889,9 @@ function updateTranscribingRow(u) {
   const bubble = existingRow.querySelector('.bubble');
   if (bubble) {
     if (u.status === 'processing' && bubble.classList.contains('queued')) {
+      // queued → processing transition: overwrite text content for new state.
+      // textContent wipe removes child nodes (play indicator span) — re-attach
+      // it immediately after via attachPlayHandlers so the ▶ icon stays visible.
       bubble.classList.remove('queued');
       bubble.classList.add('transcribing');
       bubble.style.pointerEvents = '';
@@ -878,9 +899,14 @@ function updateTranscribingRow(u) {
       const dot = document.createElement('span');
       dot.className = 'transcribing-dot';
       bubble.appendChild(dot);
+      // Restore play indicator (listeners already wired; guard makes this safe)
+      if (u.gsm_path) attachPlayHandlers(bubble, u.gsm_path);
       return true;
     }
     if (u.status !== 'done') return true;
+    // processing/queued → done transition.
+    // textContent wipe removes child nodes; attachPlayHandlers guard prevents
+    // double-listener while restoring the play indicator span.
     bubble.classList.remove('transcribing', 'queued');
     bubble.style.pointerEvents = '';
     const dot = bubble.querySelector('.transcribing-dot');
@@ -919,6 +945,7 @@ function updateTranscribingRow(u) {
   return true;
 }
 
+/* ── Append (new messages) ───────────────────────────────────────────────── */
 function appendUtterances(utterances) {
   if (!utterances.length) return;
 
@@ -928,7 +955,11 @@ function appendUtterances(utterances) {
   let prevDateStr = existingSeps.length ? existingSeps[existingSeps.length - 1].textContent : '';
 
   utterances.forEach(u => {
-    if (u.status === 'done' && updateTranscribingRow(u)) {
+    // FIX: update any existing DOM row for this id regardless of status.
+    // Previously only done-status rows triggered updateTranscribingRow, so a
+    // queued→processing transition arriving via the main poll would fall through
+    // to buildRow and insert a duplicate bubble for the same utterance id.
+    if (updateTranscribingRow(u)) {
       if (u.id > newestId) newestId = u.id;
       return;
     }
